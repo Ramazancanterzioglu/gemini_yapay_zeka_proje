@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ramazancan AI Chat Assistant</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        body {
+            background-color: #f5f5f5;
+            height: 100vh;
+            margin: 0;
+            padding: 1rem;
+        }
+        .main-container {
+            display: flex;
+            gap: 1rem;
+            height: calc(100vh - 2rem);
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+        .sidebar {
+            width: 300px;
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 0 20px rgba(0,0,0,0.1);
+            padding: 1rem;
+            display: flex;
+            flex-direction: column;
+        }
+        .chat-container {
+            flex-grow: 1;
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 0 20px rgba(0,0,0,0.1);
+            display: flex;
+            flex-direction: column;
+        }
+        .chat-header {
+            background: #4285f4;
+            color: white;
+            padding: 1rem;
+            border-radius: 15px 15px 0 0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .user-info {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+        .chat-messages {
+            flex-grow: 1;
+            overflow-y: auto;
+            padding: 1rem;
+        }
+        .message {
+            margin-bottom: 1rem;
+            padding: 0.5rem 1rem;
+            border-radius: 15px;
+            max-width: 80%;
+        }
+        .user-message {
+            background: #e3f2fd;
+            margin-left: auto;
+            border-bottom-right-radius: 5px;
+        }
+        .ai-message {
+            background: #f5f5f5;
+            margin-right: auto;
+            border-bottom-left-radius: 5px;
+        }
+        .input-area {
+            padding: 1rem;
+            background: white;
+            border-top: 1px solid #dee2e6;
+            border-radius: 0 0 15px 15px;
+        }
+        .loading {
+            display: none;
+            text-align: center;
+            padding: 1rem;
+        }
+        .loading-dots {
+            display: inline-block;
+        }
+        .loading-dots::after {
+            content: '...';
+            animation: dots 1.5s steps(4, end) infinite;
+        }
+        @keyframes dots {
+            0%, 20% { content: '.'; }
+            40% { content: '..'; }
+            60% { content: '...'; }
+            80%, 100% { content: ''; }
+        }
+        pre {
+            background-color: #f8f9fa;
+            padding: 1rem;
+            border-radius: 5px;
+            overflow-x: auto;
+        }
+        code {
+            color: #e83e8c;
+        }
+        .timestamp {
+            font-size: 0.8rem;
+            color: #6c757d;
+            margin-top: 0.25rem;
+        }
+        .stats-card {
+            background: #f8f9fa;
+            border-radius: 10px;
+            padding: 1rem;
+            margin-bottom: 1rem;
+        }
+        .stats-card h5 {
+            color: #4285f4;
+            margin-bottom: 1rem;
+        }
+        .stat-item {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 0.5rem;
+        }
+        .conversations-list {
+            flex-grow: 1;
+            overflow-y: auto;
+        }
+        .conversation-item {
+            padding: 0.75rem;
+            border-radius: 10px;
+            margin-bottom: 0.5rem;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+        .conversation-item:hover {
+            background-color: #f8f9fa;
+        }
+        .conversation-item.active {
+            background-color: #e3f2fd;
+        }
+    </style>
+</head>
+<body>
+    <div class="main-container">
+        <div class="sidebar">
+            <div class="stats-card">
+                <h5><i class="fas fa-chart-bar me-2"></i>İstatistikler</h5>
+                <div class="stat-item">
+                    <span>Toplam Mesaj:</span>
+                    <strong>{{ stats.total_messages }}</strong>
+                </div>
+                <div class="stat-item">
+                    <span>Toplam Konuşma:</span>
+                    <strong>{{ stats.total_conversations }}</strong>
+                </div>
+                <div class="stat-item">
+                    <span>Bu Oturumdaki Mesajlar:</span>
+                    <strong>{{ stats.current_conversation_messages }}</strong>
+                </div>
+            </div>
+            
+            <div class="conversations-list">
+                <h5 class="mb-3"><i class="fas fa-comments me-2"></i>Konuşmalarım</h5>
+                {% for conversation in conversations %}
+                <div class="conversation-item {% if conversation.conversation_id == current_conversation_id %}active{% endif %}">
+                    <div class="d-flex justify-content-between">
+                        <small>{{ conversation.start_time|date:"d/m/Y H:i" }}</small>
+                        <small>{{ conversation.message_count }} mesaj</small>
+                    </div>
+                    {% if conversation.message_preview %}
+                    <div class="text-truncate small text-muted mt-1">
+                        {{ conversation.message_preview.message }}
+                    </div>
+                    {% endif %}
+                </div>
+                {% endfor %}
+            </div>
+            
+            <div class="mt-auto">
+                <a href="{% url 'gemini_ai:logout' %}" class="btn btn-light btn-sm w-100">
+                    <i class="fas fa-sign-out-alt me-2"></i>Çıkış Yap
+                </a>
+            </div>
+        </div>
+        
+        <div class="chat-container">
+            <div class="chat-header">
+                <h2><i class="fas fa-robot me-2"></i>Ramazancan AI Asistan</h2>
+                <div class="user-info">
+                    <span>{{ request.session.username }}</span>
+                </div>
+            </div>
+            <div class="chat-messages" id="chat-messages">
+                {% if chat_history %}
+                    {% for chat in chat_history %}
+                        <div class="message user-message">
+                            {{ chat.message }}
+                            <div class="timestamp">{{ chat.timestamp|date:"d/m/Y H:i" }}</div>
+                        </div>
+                        <div class="message ai-message">
+                            {{ chat.response }}
+                            <div class="timestamp">{{ chat.timestamp|date:"d/m/Y H:i" }}</div>
+                        </div>
+                    {% endfor %}
+                {% else %}
+                    <div class="message ai-message">
+                        Merhaba {{ request.session.username }}! Ben Ramazancan AI asistanınızım. Size nasıl yardımcı olabilirim?
+                    </div>
+                {% endif %}
+            </div>
+            <div class="loading" id="loading">
+                <div class="loading-dots">Düşünüyorum</div>
+            </div>
+            <div class="input-area">
+                <form id="chat-form" class="d-flex gap-2">
+                    {% csrf_token %}
+                    <input type="text" id="user_input" class="form-control" placeholder="Mesajınızı yazın..." required>
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fas fa-paper-plane"></i>
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        const chatMessages = document.getElementById('chat-messages');
+        const chatForm = document.getElementById('chat-form');
+        const userInput = document.getElementById('user_input');
+        const loading = document.getElementById('loading');
+
+        function addMessage(content, isUser = false) {
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${isUser ? 'user-message' : 'ai-message'}`;
+            
+            // Ana mesaj içeriği
+            const messageContent = document.createElement('div');
+            messageContent.innerHTML = content;
+            messageDiv.appendChild(messageContent);
+            
+            // Zaman damgası
+            const timestamp = document.createElement('div');
+            timestamp.className = 'timestamp';
+            timestamp.textContent = new Date().toLocaleString('tr-TR');
+            messageDiv.appendChild(timestamp);
+            
+            chatMessages.appendChild(messageDiv);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+            
+            // İstatistikleri güncelle
+            const currentMessagesElement = document.querySelector('.stat-item:last-child strong');
+            if (currentMessagesElement) {
+                currentMessagesElement.textContent = parseInt(currentMessagesElement.textContent) + 1;
+            }
+        }
+
+        function getCookie(name) {
+            let cookieValue = null;
+            if (document.cookie && document.cookie !== '') {
+                const cookies = document.cookie.split(';');
+                for (let i = 0; i < cookies.length; i++) {
+                    const cookie = cookies[i].trim();
+                    if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                        cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                        break;
+                    }
+                }
+            }
+            return cookieValue;
+        }
+
+        chatForm.addEventListener('submit', async function(e) {
+            e.preventDefault();
+            const message = userInput.value.trim();
+            if (!message) return;
+
+            addMessage(message, true);
+            userInput.value = '';
+            loading.style.display = 'block';
+
+            try {
+                const response = await fetch("{% url 'gemini_ai:chat' %}", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/x-www-form-urlencoded",
+                        "X-CSRFToken": getCookie('csrftoken')
+                    },
+                    body: "user_input=" + encodeURIComponent(message)
+                });
+
+                const data = await response.json();
+                loading.style.display = 'none';
+                
+                if (data.error) {
+                    addMessage(`<div class="alert alert-danger">${data.error}</div>`);
+                } else {
+                    // Format code blocks if present
+                    let formattedResponse = data.response.replace(/```([\s\S]*?)```/g, function(match, code) {
+                        return `<pre><code>${code}</code></pre>`;
+                    });
+                    
+                    addMessage(formattedResponse);
+                }
+            } catch (error) {
+                loading.style.display = 'none';
+                addMessage('<div class="alert alert-danger">Üzgünüm, bir hata oluştu. Lütfen tekrar deneyin.</div>');
+            }
+        });
+
+        // Enter tuşu ile mesaj gönderme
+        userInput.addEventListener('keypress', function(e) {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                chatForm.dispatchEvent(new Event('submit'));
+            }
+        });
+
+        // Sayfa yüklendiğinde en alta kaydır
+        window.onload = function() {
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+        };
+    </script>
+</body>
+</html> 
